@@ -1,0 +1,81 @@
+# 根目录仅纳入工程所需文件，docs/、apk/ 和 .signing/ 等本地目录自动排除
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/app/
+!/gradle/
+!/gradlew
+!/gradlew.bat
+!/gradle.properties
+!/settings.gradle.kts
+!/.run/
+
+# 应用模块、Gradle Wrapper 和共享发行配置
+/app/*
+!/app/build.gradle.kts
+!/app/src/
+/gradle/*
+!/gradle/wrapper/
+/gradle/wrapper/*
+!/gradle/wrapper/gradle-wrapper.jar
+!/gradle/wrapper/gradle-wrapper.properties
+/.run/*
+!/.run/Package Release APK.run.xml
+
+# 任意目录中的构建产物、本机 IDE 和 SDK 配置
+.gradle/
+.kotlin/
+build/
+.cxx/
+.externalNativeBuild/
+captures/
+.idea/
+.vscode/
+.fleet/
+local.properties
+*.local.properties
+*.iml
+*.ipr
+*.iws
+*.apk
+*.aab
+*.apks
+
+# 签名、环境变量和其他私钥
+.signing/
+signing.properties
+release.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pkcs12
+*.pem
+*.key
+*.p8
+.env
+.env.*
+service-account*.json
+credentials.json
+
+# 本机应用数据和导出文件
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+timer.draft*
+*.xlsx
+
+# 日志、临时文件和系统文件
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store

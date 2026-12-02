@@ -1,0 +1,133 @@
+<resources>
+    <attr name="guardianPage" format="color" />
+    <attr name="guardianFocus" format="color" />
+    <attr name="guardianPrimaryPressed" format="color" />
+    <attr name="guardianDisabledSurface" format="color" />
+    <attr name="guardianDisabledText" format="color" />
+    <attr name="guardianScrim" format="color" />
+    <attr name="guardianRipple" format="color" />
+
+    <style name="Theme.Guardian" parent="Theme.Material3.Light.NoActionBar">
+        <item name="guardianPage">#F4F7F5</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#F8FAF9</item>
+        <item name="colorOnSurface">#20302B</item>
+        <item name="colorOnSurfaceVariant">#536660</item>
+        <item name="colorPrimary">#2F6D5B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="guardianPrimaryPressed">#285D4E</item>
+        <item name="colorPrimaryContainer">#E1F0E8</item>
+        <item name="colorOnPrimaryContainer">#254F42</item>
+        <item name="colorOutline">#DAE3DE</item>
+        <item name="guardianDisabledSurface">#E5EAE7</item>
+        <item name="guardianDisabledText">#75817A</item>
+        <item name="colorError">#A8323A</item>
+        <item name="colorErrorContainer">#FCEBEC</item>
+        <item name="guardianScrim">#52101A17</item>
+        <item name="guardianRipple">#1F2F6D5B</item>
+        <item name="guardianFocus">?attr/colorPrimary</item>
+        <item name="colorSecondary">?attr/colorPrimary</item>
+        <item name="colorOnSecondary">?attr/colorOnPrimary</item>
+        <item name="colorSecondaryContainer">?attr/colorPrimaryContainer</item>
+        <item name="colorOnSecondaryContainer">?attr/colorOnPrimaryContainer</item>
+        <item name="colorOutlineVariant">?attr/colorOutline</item>
+        <item name="colorSurfaceContainerHigh">?attr/colorSurface</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Guardian.Dialog</item>
+        <item name="android:colorBackground">?attr/guardianPage</item>
+        <item name="android:windowBackground">?attr/guardianPage</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Guardian.Lavender" parent="Theme.Guardian">
+        <item name="guardianPage">#F5F2F8</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#FAF8FC</item>
+        <item name="colorOnSurface">#30283C</item>
+        <item name="colorOnSurfaceVariant">#62576F</item>
+        <item name="colorPrimary">#72559B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="guardianPrimaryPressed">#604683</item>
+        <item name="colorPrimaryContainer">#EEE6F7</item>
+        <item name="colorOnPrimaryContainer">#513A75</item>
+        <item name="colorOutline">#E2DCEB</item>
+        <item name="guardianDisabledSurface">#EAE6EE</item>
+        <item name="guardianDisabledText">#81788B</item>
+        <item name="colorError">#A8323A</item>
+        <item name="colorErrorContainer">#FCEBEC</item>
+        <item name="guardianScrim">#52101A17</item>
+        <item name="guardianRipple">#1F72559B</item>
+    </style>
+
+    <style name="Theme.Guardian.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="guardianPage">#121212</item>
+        <item name="colorSurface">#1C1C1C</item>
+        <item name="colorSurfaceVariant">#262626</item>
+        <item name="colorOnSurface">#F0F0F0</item>
+        <item name="colorOnSurfaceVariant">#B1B1B1</item>
+        <item name="colorPrimary">#E4E4E4</item>
+        <item name="colorOnPrimary">#191919</item>
+        <item name="guardianPrimaryPressed">#C8C8C8</item>
+        <item name="colorPrimaryContainer">#303030</item>
+        <item name="colorOnPrimaryContainer">#E5E5E5</item>
+        <item name="colorOutline">#3D3D3D</item>
+        <item name="guardianDisabledSurface">#2C2C2C</item>
+        <item name="guardianDisabledText">#909090</item>
+        <item name="colorError">#FFB4B6</item>
+        <item name="colorErrorContainer">#47282E</item>
+        <item name="guardianScrim">#80000000</item>
+        <item name="guardianRipple">#1FE4E4E4</item>
+        <item name="guardianFocus">?attr/colorPrimary</item>
+        <item name="colorSecondary">?attr/colorPrimary</item>
+        <item name="colorOnSecondary">?attr/colorOnPrimary</item>
+        <item name="colorSecondaryContainer">?attr/colorPrimaryContainer</item>
+        <item name="colorOnSecondaryContainer">?attr/colorOnPrimaryContainer</item>
+        <item name="colorOutlineVariant">?attr/colorOutline</item>
+        <item name="colorSurfaceContainerHigh">?attr/colorSurface</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Guardian.Dialog</item>
+        <item name="android:colorBackground">?attr/guardianPage</item>
+        <item name="android:windowBackground">?attr/guardianPage</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="ThemeOverlay.Guardian.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/MaterialAlertDialog.Guardian</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Guardian.Button.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Guardian.Button.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Guardian.Button.Dialog</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
+    <style name="Widget.Guardian.Button.Dialog" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:minHeight">@dimen/pg_touch_min</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:layout_marginLeft">4dp</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="cornerRadius">@dimen/pg_radius_card</item>
+    </style>
+    <style name="MaterialAlertDialog.Guardian" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Guardian.Dialog</item>
+        <item name="backgroundTint">?attr/colorSurface</item>
+    </style>
+    <style name="ShapeAppearance.Guardian.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/pg_radius_dialog</item>
+    </style>
+    <style name="ThemeOverlay.Guardian.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="bottomSheetStyle">@style/Widget.Guardian.Sheet</item>
+    </style>
+    <style name="Widget.Guardian.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Guardian.Sheet</item>
+        <item name="android:elevation">8dp</item>
+        <item name="paddingBottomSystemWindowInsets">true</item>
+    </style>
+    <style name="ShapeAppearance.Guardian.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">24dp</item>
+        <item name="cornerSizeBottomRight">24dp</item>
+    </style>
+</resources>

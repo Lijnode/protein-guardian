@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">蛋白质守护者</string>
+    <string name="settings_version">版本 v%1$s</string>
+    <string name="export_range_value">%1$s 至 %2$s</string>
+    <string name="pause_count">%1$d 次</string>
+</resources>

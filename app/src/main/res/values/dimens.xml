@@ -1,0 +1,16 @@
+<resources>
+    <dimen name="pg_page_gutter">20dp</dimen>
+    <dimen name="pg_page_gutter_compact">16dp</dimen>
+    <dimen name="pg_content_max">560dp</dimen>
+    <dimen name="pg_nav_height">64dp</dimen>
+    <dimen name="pg_toolbar_height">56dp</dimen>
+    <dimen name="pg_touch_min">48dp</dimen>
+    <dimen name="pg_button_height">52dp</dimen>
+    <dimen name="pg_timer_button_height">56dp</dimen>
+    <dimen name="pg_input_height">56dp</dimen>
+    <dimen name="pg_radius_input">12dp</dimen>
+    <dimen name="pg_radius_card">16dp</dimen>
+    <dimen name="pg_radius_dialog">24dp</dimen>
+    <dimen name="pg_card_padding">16dp</dimen>
+    <dimen name="pg_icon_size">24dp</dimen>
+</resources>

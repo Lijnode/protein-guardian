@@ -1,0 +1,11 @@
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/guardian_pages" app:startDestination="@id/calendar_page">
+    <fragment android:id="@+id/calendar_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/history_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/settings_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/themes_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/timer_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/form_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+    <fragment android:id="@+id/detail_page" android:name="com.lorrey.proteinguardian.GuardianPageFragment" />
+</navigation>
