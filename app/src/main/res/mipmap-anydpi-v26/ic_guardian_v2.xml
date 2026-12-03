@@ -1,0 +1,11 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_guardian_v2_background" />
+    <foreground>
+        <inset
+            android:drawable="@drawable/ic_guardian_v2_mark"
+            android:insetLeft="15%"
+            android:insetTop="15%"
+            android:insetRight="15%"
+            android:insetBottom="15%" />
+    </foreground>
+</adaptive-icon>

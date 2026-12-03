@@ -17,15 +17,21 @@ val releaseSigningReady = releaseKeystore?.isFile == true &&
         !releaseSigningProperties.getProperty(it).isNullOrBlank()
     }
 
+val xiaomiIslandBusiness = providers.gradleProperty("guardianXiaomiIslandBusiness").orElse("").get()
+require(xiaomiIslandBusiness.matches(Regex("[A-Za-z0-9_-]*"))) {
+    "guardianXiaomiIslandBusiness must be an approved Xiaomi scene identifier."
+}
+
 android {
     namespace = "com.lorrey.proteinguardian"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.lorrey.proteinguardian"
+        applicationId = "com.lorrey.proteinguardian.v2"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "2.0"
+        buildConfigField("String", "XIAOMI_ISLAND_BUSINESS", "\"$xiaomiIslandBusiness\"")
     }
     buildFeatures {
         viewBinding = true

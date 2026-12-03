@@ -25,6 +25,7 @@ public abstract class GuardianDb extends RoomDatabase {
     public interface Records {
         @Query("SELECT * FROM records") List<Entry> all();
         @Insert(onConflict = OnConflictStrategy.REPLACE) void save(Entry entry);
+        @Insert void insertAll(List<Entry> entries);
         @Query("SELECT EXISTS(SELECT 1 FROM records WHERE id = :id)") boolean exists(String id);
         @Query("DELETE FROM records WHERE id = :id") void delete(String id);
     }

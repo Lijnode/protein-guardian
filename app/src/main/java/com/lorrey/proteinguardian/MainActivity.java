@@ -37,12 +37,12 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.lorrey.proteinguardian.GuardianButtons.Style;
 import com.lorrey.proteinguardian.GuardianFields.NumberField;
 import com.lorrey.proteinguardian.databinding.ActivityMainBinding;
@@ -54,6 +54,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -69,7 +71,14 @@ public final class MainActivity extends AppCompatActivity {
     private static final DateTimeFormatter RECORD_TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA);
     private static final DateTimeFormatter MONTH_LABEL = DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA);
 
-    private enum Page { CALENDAR, HISTORY, SETTINGS, THEMES, TIMER, FORM, DETAIL }
+    private static final String[] TIPS = {
+        "结束后留一小段时间，记下自己当时的感受。",
+        "挑一段不易被打断的时间，按自己的节奏记录。",
+        "同一项活动每天的感受可能不同，如实记录就够了。",
+        "今天没用计时器，也可以日后选个日期补记。"
+    };
+
+    private enum Page { HOME, CALENDAR, HISTORY, SETTINGS, THEMES, TIMER, FORM, DETAIL }
     private ActivityMainBinding ui;
     private FragmentPageBinding body;
     private NavController navigation;
@@ -84,7 +93,10 @@ public final class MainActivity extends AppCompatActivity {
     private GuardianTheme.Palette palette;
     private GuardianButtons buttons;
     private GuardianFields formFields;
-    private Page page = Page.CALENDAR, origin = Page.CALENDAR;
+    private Page page = Page.HOME, origin = Page.HOME;
+    private int trendDays = 30;
+    private boolean longestTrend;
+    private LocalDate trendDate;
     private LocalDate selected = LocalDate.now();
     private YearMonth month = YearMonth.from(selected);
     private YearMonth historyMonth = YearMonth.from(selected);
@@ -104,6 +116,10 @@ public final class MainActivity extends AppCompatActivity {
     private boolean exporting;
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
     private final ExecutorService exportWorker = Executors.newSingleThreadExecutor();
+    private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), allowed -> {});
+    private final ActivityResultLauncher<String[]> pickWorkbook = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::previewImport);
     private ExportFiles.Request pendingExport;
     private final ActivityResultLauncher<Intent> saveFile = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -140,7 +156,7 @@ public final class MainActivity extends AppCompatActivity {
         buttons = new GuardianButtons(this, palette);
         formFields = new GuardianFields(this, palette);
         if (state != null) {
-            String savedPage = state.getString("primary_page", Page.CALENDAR.name());
+            String savedPage = state.getString("primary_page", Page.HOME.name());
             page = Page.valueOf(savedPage);
             selected = LocalDate.parse(state.getString("selected_date", selected.toString()));
             month = YearMonth.from(selected);
@@ -153,8 +169,8 @@ public final class MainActivity extends AppCompatActivity {
         exportWorker.execute(() -> ExportProvider.purgeExpired(getApplicationContext()));
         ui = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(ui.getRoot());
+        addTab("首页", Page.HOME, R.drawable.ic_record);
         addTab("日历", Page.CALENDAR, R.drawable.ic_calendar);
-        addTab("记录", Page.HISTORY, R.drawable.ic_record);
         addTab("我的", Page.SETTINGS, R.drawable.ic_user);
         theme.applySystemBars(this, ui.getRoot(), palette);
         ViewCompat.setOnApplyWindowInsetsListener(ui.getRoot(), (view, window) -> {
@@ -166,11 +182,16 @@ public final class MainActivity extends AppCompatActivity {
             if (previousTop != safeInsets.top && renderedPage == Page.CALENDAR) view.post(this::render);
             return window;
         });
-        model = new ViewModelProvider(this).get(GuardianModel.class);
+        model = GuardianModel.shared(getApplication());
         NavHostFragment host = (NavHostFragment) getSupportFragmentManager().findFragmentById(R.id.page_host);
         navigation = java.util.Objects.requireNonNull(host).getNavController();
         navigation.setGraph(R.navigation.guardian_pages);
-        model.ready.observe(this, ready -> render());
+        model.ready.observe(this, ready -> {
+            if (openFromNotice()) return;
+            if (model.timer != null && page == Page.TIMER && model.timer.state == SessionTimer.State.REVIEW) {
+                openForm(null, true);
+            } else render();
+        });
         model.error.observe(this, message -> {
             if (message != null) {
                 toast(message);
@@ -185,7 +206,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         Page restored = switch (page) {
-            case CALENDAR, HISTORY, SETTINGS, THEMES -> page;
+            case HOME, CALENDAR, HISTORY, SETTINGS, THEMES -> page;
             default -> origin;
         };
         state.putString("primary_page", restored.name());
@@ -202,7 +223,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
-        render();
+        if (!openFromNotice()) render();
     }
 
     @Override protected void onPause() {
@@ -242,6 +263,7 @@ public final class MainActivity extends AppCompatActivity {
         stopRingProgress();
         updateTabs();
         int destination = switch (page) {
+            case HOME -> R.id.home_page;
             case CALENDAR -> R.id.calendar_page;
             case HISTORY -> R.id.history_page;
             case SETTINGS -> R.id.settings_page;
@@ -274,6 +296,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         switch (page) {
+            case HOME -> home();
             case CALENDAR -> calendar();
             case HISTORY -> history();
             case SETTINGS -> preferences();
@@ -369,8 +392,150 @@ public final class MainActivity extends AppCompatActivity {
         render();
     }
 
+    private void home() {
+        addBrand(row(body.content), 38, getString(R.string.app_name), LocalDate.now().format(RECORD_DATE));
+        space(body.content, 14);
+        heading("记录概览");
+        space(body.content, 8);
+        LinearLayout tip = card(body.content);
+        tip.setBackground(shape(palette.soft(), 18, Color.TRANSPARENT));
+        text(tip, "今日健康小贴士", 14, palette.onSoft(), true);
+        text(tip, dailyTip(), 15, palette.ink(), false);
+
+        LinearLayout stats = card(body.content);
+        text(stats, "记录趋势", 19, palette.ink(), true);
+        buttons.segmented(stats, "近 7 天", "近 30 天", trendDays == 30, longRange -> {
+            trendDays = longRange ? 30 : 7;
+            render();
+        });
+        buttons.segmented(stats, "有效时长", "最长连续", longestTrend, longest -> {
+            longestTrend = longest;
+            render();
+        });
+        LocalDate today = LocalDate.now();
+        LocalDate from = today.minusDays(trendDays - 1L);
+        Map<String, List<LogRecord>> grouped = new HashMap<>();
+        List<LogRecord> recent = new ArrayList<>();
+        for (LogRecord record : model.records) {
+            if (record.date().compareTo(from.toString()) < 0 || record.date().compareTo(today.toString()) > 0) continue;
+            recent.add(record);
+            grouped.computeIfAbsent(record.date(), ignored -> new ArrayList<>()).add(record);
+        }
+        LinearLayout summary = row(stats);
+        timerMetric(summary, "记录次数").setText(recent.size() + " 次");
+        timerMetric(summary, "单次有效时长中位数").setText(recent.isEmpty() ? "—" :
+                time(median(recent.stream().mapToLong(LogRecord::total).sorted().toArray())));
+        if (recent.isEmpty()) {
+            text(stats, "这个区间还没有记录。", 14, palette.muted(), false);
+        } else {
+            List<GuardianTrend.Day> points = new ArrayList<>();
+            int active = -1, latest = 0;
+            for (int i = 0; i < trendDays; i++) {
+                LocalDate date = from.plusDays(i);
+                List<LogRecord> rows = grouped.getOrDefault(date.toString(), java.util.Collections.emptyList());
+                if (!rows.isEmpty()) latest = i;
+                if (date.equals(trendDate)) active = i;
+                points.add(new GuardianTrend.Day(date,
+                        median(rows.stream().mapToLong(r -> longestTrend ? r.longest() : r.total()).sorted().toArray()), rows.size()));
+            }
+            TextView selection = label("", 13, palette.muted(), false);
+            selection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            GuardianTrend chart = new GuardianTrend(this, points, active < 0 ? latest : active, palette, position -> {
+                GuardianTrend.Day point = points.get(position);
+                trendDate = point.date();
+                String data = point.count() == 0 ? "没有记录" : time(point.millis()) + " · " + point.count() + " 条记录";
+                selection.setText(point.date().format(RECORD_DATE) + " · " + data);
+            });
+            stats.addView(chart, new LinearLayout.LayoutParams(-1, dp(166)));
+            LinearLayout detailRow = row(stats);
+            weighted(detailRow, selection);
+            buttons.arrow(detailRow, "前一天", false,
+                    () -> chart.select((int)(trendDate.toEpochDay() - from.toEpochDay()) - 1))
+                    .setIconResource(R.drawable.ic_chevron_left);
+            buttons.arrow(detailRow, "后一天", true,
+                    () -> chart.select((int)(trendDate.toEpochDay() - from.toEpochDay()) + 1))
+                    .setIconResource(R.drawable.ic_chevron_left);
+            chart.select(active < 0 ? latest : active);
+        }
+
+        FloatingActionButton start = new FloatingActionButton(this);
+        start.setImageResource(model.timer.state == SessionTimer.State.REVIEW ? R.drawable.ic_record : R.drawable.ic_play);
+        start.setImageTintList(ColorStateList.valueOf(palette.onPrimary()));
+        start.setBackgroundTintList(ColorStateList.valueOf(palette.primary()));
+        start.setContentDescription(switch (model.timer.state) {
+            case IDLE -> "开始计时";
+            case RUNNING -> "返回计时";
+            case PAUSED -> "继续计时";
+            case REVIEW -> "继续填写记录";
+        });
+        start.setOnClickListener(view -> {
+            origin = Page.HOME;
+            go(Page.TIMER);
+        });
+        LinearLayout.LayoutParams fab = new LinearLayout.LayoutParams(dp(56), dp(56));
+        fab.gravity = Gravity.END;
+        actions().addView(start, fab);
+    }
+
+    private String dailyTip() {
+        String day = LocalDate.now().toString();
+        var prefs = getPreferences(MODE_PRIVATE);
+        int index = prefs.getInt("tip_index", -1);
+        if (!day.equals(prefs.getString("tip_day", "")) || index < 0 || index >= TIPS.length) {
+            index = java.util.concurrent.ThreadLocalRandom.current().nextInt(TIPS.length);
+            prefs.edit().putString("tip_day", day).putInt("tip_index", index).apply();
+        }
+        return TIPS[index];
+    }
+
+    private static long median(long[] sorted) {
+        if (sorted.length == 0) return 0;
+        int middle = sorted.length / 2;
+        return sorted.length % 2 == 1 ? sorted[middle]
+                : sorted[middle - 1] + (sorted[middle] - sorted[middle - 1]) / 2;
+    }
+
+    private void showGuide() {
+        if (sheetShowing()) return;
+        GuardianSheet guide = new GuardianSheet(this, "计时小指南");
+        text(guide.content, "观察自己的感受，想放慢时主动暂停。", 14, palette.ink(), false);
+        guide.content.addView(new TrainingGuide(this, palette), new LinearLayout.LayoutParams(-1, dp(156)));
+        text(guide.content, "等感受回到可控区，缓下来后再继续。阅读指南时保持当前计时状态。", 14, palette.muted(), false);
+        buttons.full(guide.actions, "关闭指南", Style.PRIMARY, guide::dismiss);
+        showSheet(guide);
+    }
+
+    private void timerNotice() {
+        if (model.timer.state == SessionTimer.State.IDLE) return;
+        TimerNotice.show(this);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !getPreferences(MODE_PRIVATE).getBoolean("notification_requested", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notification_requested", true).apply();
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    private boolean openFromNotice() {
+        if (!visible || model == null || model.timer == null || writing
+                || !TimerNotice.OPEN_TIMER.equals(getIntent().getAction())) return false;
+        getIntent().setAction(null);
+        origin = Page.HOME;
+        if (page == Page.FORM) render();
+        else go(Page.TIMER);
+        return true;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openFromNotice();
+    }
+
     private void calendar() {
-        heading("蛋白质守护者");
+        LinearLayout title = row(body.content);
+        weighted(title, label("日历", 24, palette.ink(), true));
+        title.addView(buttons.create("全部记录", Style.TEXT, () -> go(Page.HISTORY)));
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
@@ -492,16 +657,6 @@ public final class MainActivity extends AppCompatActivity {
             text(copy, selected.equals(today) ? "今天还没有记录" : "这一天还没有记录", 16, palette.onSoft(), true);
             text(copy, "随时开始，也可以手动补录。", 12, palette.onSoft(), false);
         }
-        String trainLabel = switch (model.timer.state) {
-            case IDLE -> "开始训练";
-            case RUNNING, PAUSED -> "继续未完成训练";
-            case REVIEW -> "继续填写记录";
-        };
-        MaterialButton train = buttons.full(actions(), trainLabel, Style.PRIMARY, () -> {
-            origin = page;
-            go(Page.TIMER);
-        });
-        train.setIconResource(model.timer.state == SessionTimer.State.REVIEW ? R.drawable.ic_record : R.drawable.ic_play);
         MaterialButton manual = buttons.full(actions(), "手动记录", Style.TEXT, () -> {
             origin = page;
             openForm(null, false);
@@ -650,12 +805,17 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private static String recordSource(LogRecord record) {
-        return record.source().equals("TIMER") ? "计时" : "手动";
+        return switch (record.source()) {
+            case "TIMER" -> "计时";
+            case "IMPORT" -> "导入";
+            default -> "手动";
+        };
     }
 
     private void timerPage() {
         SessionTimer timer = model.timer;
         heading("训练计时");
+        body.toolbar.addView(buttons.create("小指南", Style.TEXT, this::showGuide));
         LinearLayout clocks = new LinearLayout(this);
         clocks.setOrientation(LinearLayout.VERTICAL);
         body.content.addView(clocks, new LinearLayout.LayoutParams(-1, -2));
@@ -737,6 +897,7 @@ public final class MainActivity extends AppCompatActivity {
             if (timer.state == SessionTimer.State.RUNNING) timer.pause(now);
             else timer.start(now, LocalDate.now().toString(), UUID.randomUUID().toString());
             model.draft();
+            timerNotice();
             updateControls.run();
         });
         updateControls.run();
@@ -811,6 +972,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         model.draft();
+        timerNotice();
         openForm(null, true);
     }
 
@@ -1105,27 +1267,117 @@ public final class MainActivity extends AppCompatActivity {
         toast("记录写入失败，请重试。");
     }
 
+    private void previewImport(Uri file) {
+        if (file == null || writing) return;
+        exportWorker.execute(() -> {
+            try {
+                String name = workbookName(file);
+                WorkbookImport.Preview preview = WorkbookImport.read(getCacheDir(), name,
+                        getContentResolver().openInputStream(file));
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) showImport(preview);
+                });
+            } catch (Exception failure) {
+                String message = failure instanceof WorkbookImport.FormatError
+                        ? failure.getMessage() : "请选择本 App 导出的 XLSX 文件。";
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) toast(message);
+                });
+            }
+        });
+    }
+
+    private String workbookName(Uri file) {
+        try (android.database.Cursor result = getContentResolver().query(file,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (result != null && result.moveToFirst() && !result.isNull(0)) return result.getString(0);
+        } catch (RuntimeException ignored) {
+            // Some document providers expose the stream without display metadata.
+        }
+        return "训练记录.xlsx";
+    }
+
+    private void showImport(WorkbookImport.Preview preview) {
+        if (model.records == null || sheetShowing()) return;
+        GuardianSheet review = new GuardianSheet(this, "确认导入");
+        int added = WorkbookImport.additions(preview.records(), model.records).size();
+        int skipped = preview.records().size() - added;
+        text(review.content, preview.name(), 15, palette.ink(), true);
+        text(review.content, "新增 " + added + " 条 · 跳过重复 " + skipped + " 条", 14, palette.ink(), false);
+        if (!preview.records().isEmpty()) {
+            String first = preview.records().get(0).date(), last = first;
+            for (LogRecord row : preview.records()) {
+                if (row.date().compareTo(first) < 0) first = row.date();
+                if (row.date().compareTo(last) > 0) last = row.date();
+            }
+            text(review.content, "日期范围 · " + first + " 至 " + last, 13, palette.muted(), false);
+        }
+        if (!preview.invalidRows().isEmpty()) {
+            List<Integer> invalid = preview.invalidRows();
+            text(review.content, "有问题的行 · " + invalid.subList(0, Math.min(10, invalid.size()))
+                    + (invalid.size() > 10 ? " 等共 " + invalid.size() + " 行" : ""), 13, palette.muted(), false);
+        }
+        if (added == 0) text(review.content, "没有需要新增的记录。", 14, palette.muted(), false);
+        if (added > 0) {
+            MaterialButton confirm = buttons.full(review.actions, "确认导入本机", Style.PRIMARY, () -> {});
+            confirm.setOnClickListener(view -> {
+                if (writing) return;
+                writing = true;
+                confirm.setEnabled(false);
+                review.setCancelable(false);
+                model.importRecords(preview.records(), count -> {
+                    writing = false;
+                    review.dismiss();
+                    if (isFinishing() || isDestroyed()) return;
+                    GuardianSheet finished = new GuardianSheet(this, "导入完成");
+                    text(finished.content, "已添加 " + count + " 条记录。", 15, palette.ink(), false);
+                    buttons.full(finished.actions, "查看全部记录", Style.PRIMARY, () -> {
+                        finished.dismiss();
+                        filterHistory = false;
+                        go(Page.HISTORY);
+                    });
+                    render();
+                    showSheet(finished);
+                }, () -> {
+                    writing = false;
+                    review.setCancelable(true);
+                    confirm.setEnabled(true);
+                    toast("导入失败，请重试。");
+                });
+            });
+        }
+        buttons.full(review.actions, added == 0 ? "关闭" : "取消", Style.TONAL, () -> {
+            if (!writing) review.dismiss();
+        });
+        showSheet(review);
+    }
+
     private void preferences() {
-        heading("我的");
-        space(body.content, 31);
+        LinearLayout header = row(body.content);
+        weighted(header, label("我的", 26, palette.ink(), true));
+        ImageView leaf = icon(R.drawable.ic_leaf_outline, palette.primary());
+        leaf.setAlpha(.28f);
+        header.addView(leaf, new LinearLayout.LayoutParams(dp(48), dp(42)));
+        space(body.content, 18);
         LinearLayout identity = row(body.content);
         identity.setMinimumHeight(dp(72));
         identity.setPadding(dp(14), dp(10), dp(14), dp(10));
         identity.setBackground(shape(palette.surface(), 16, Color.TRANSPARENT));
-        addBrand(identity, 48, getString(R.string.app_name), "仅本地 · 无账号");
+        addBrand(identity, 48, "我的训练", "已记录 " + model.records.size() + " 次训练");
 
         settingRow("数据管理", 24, R.drawable.ic_download, "导出记录", "XLSX · 全部或指定日期范围",
                 this::exportOptions);
+        settingRow(null, 6, R.drawable.ic_download, "导入记录", "选择本 App 导出的 XLSX 文件",
+                () -> pickWorkbook.launch(new String[]{ExportFiles.MIME}));
         settingRow("个性化", 14, R.drawable.ic_palette, "主题外观", theme.label, () -> go(Page.THEMES));
         String version = getString(R.string.settings_version, BuildConfig.VERSION_NAME);
         settingRow("关于", 14, R.drawable.ic_info, "关于应用", version, () -> showAbout(version));
     }
 
     private void addBrand(LinearLayout parent, int size, String title, String subtitle) {
-        FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(shape(palette.primary(), 14, Color.TRANSPARENT));
-        badge.addView(icon(R.drawable.ic_leaf_outline, palette.onPrimary()),
-                new FrameLayout.LayoutParams(dp(29), dp(29), Gravity.CENTER));
+        ImageView badge = new ImageView(this);
+        badge.setImageResource(R.mipmap.ic_guardian_v2);
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         parent.addView(badge, new LinearLayout.LayoutParams(dp(size), dp(size)));
         LinearLayout words = settingsText(parent);
         words.addView(label(title, 16, palette.ink(), true));
@@ -1141,7 +1393,7 @@ public final class MainActivity extends AppCompatActivity {
         space(panel, 18);
         text(panel, version, 14, palette.ink(), false);
         space(panel, 6);
-        text(panel, "本地记录 · 无账号", 14, palette.muted(), false);
+        text(panel, "训练记录加密保存在本机。", 14, palette.muted(), false);
         space(panel, 16);
         LinearLayout footer = row(panel);
         footer.setGravity(Gravity.END);
@@ -1246,8 +1498,10 @@ public final class MainActivity extends AppCompatActivity {
     private void settingRow(String section, int topMargin, int drawable, String title, String subtitle,
                             Runnable action) {
         space(body.content, topMargin);
-        text(body.content, section, 12, palette.muted(), false);
-        space(body.content, 12);
+        if (section != null) {
+            text(body.content, section, 12, palette.muted(), false);
+            space(body.content, 12);
+        }
         LinearLayout item = row(body.content);
         item.setMinimumHeight(dp(64));
         item.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -1393,6 +1647,7 @@ public final class MainActivity extends AppCompatActivity {
                             .setNeutralButton("暂停并返回", (d, w) -> {
                                 model.timer.pause(SystemClock.elapsedRealtime());
                                 model.draft();
+                                timerNotice();
                                 go(origin);
                             })
                             .setPositiveButton("结束训练", (d, w) -> finishTraining()));
@@ -1402,8 +1657,9 @@ public final class MainActivity extends AppCompatActivity {
             }
             case DETAIL -> go(origin);
             case THEMES -> go(Page.SETTINGS);
-            case HISTORY, SETTINGS -> go(Page.CALENDAR);
-            case CALENDAR -> finish();
+            case HISTORY -> go(Page.CALENDAR);
+            case CALENDAR, SETTINGS -> go(Page.HOME);
+            case HOME -> finish();
         }
     }
 
@@ -1592,7 +1848,7 @@ public final class MainActivity extends AppCompatActivity {
         return view;
     }
 
-    private static String time(long millis) {
+    static String time(long millis) {
         long seconds = millis / 1000;
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
     }

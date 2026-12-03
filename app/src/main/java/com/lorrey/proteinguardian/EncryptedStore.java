@@ -66,13 +66,25 @@ final class EncryptedStore {
     }
 
     void save(LogRecord record) throws Exception {
+        db.records().save(entry(record));
+    }
+
+    int importRecords(List<LogRecord> incoming) throws Exception {
+        List<LogRecord> additions = WorkbookImport.additions(incoming, records());
+        List<GuardianDb.Entry> entries = new ArrayList<>();
+        for (LogRecord record : additions) entries.add(entry(record));
+        if (!entries.isEmpty()) db.records().insertAll(entries);
+        return entries.size();
+    }
+
+    private GuardianDb.Entry entry(LogRecord record) throws Exception {
         GuardianDb.Entry entry = new GuardianDb.Entry();
         entry.id = record.id();
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(dateIndex);
         entry.recordDateKey = Base64.encodeToString(mac.doFinal(bytes(record.date())), Base64.NO_WRAP);
         entry.payload = encrypt(record.encode(), record.id());
-        db.records().save(entry);
+        return entry;
     }
 
     void delete(String id) { db.records().delete(id); }

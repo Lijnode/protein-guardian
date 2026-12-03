@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Preserve the shield, stopwatch crown and arm silhouette at status-bar size. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10.2,3.2 H13.8 M12,3.2 V5.55
+            M4.2,7.7 C6.6,6.4 9.5,5.55 12,5.55
+            C14.5,5.55 17.4,6.4 19.8,7.7 L19.8,11.3
+            C19.8,16.15 16.8,19.35 12,21.3
+            C7.2,19.35 4.2,16.15 4.2,11.3 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,15.55 C8.24,14.13 9.1,13.02 10.1,11.8
+            L11.65,9.84 C12.19,9.15 13.23,8.9 13.92,9.37
+            C14.28,9.61 14.56,10.21 14.65,10.67
+            C14.8,11.31 14.34,11.72 13.78,11.65
+            C13.43,11.61 13.05,11.42 12.8,11.11
+            C12.09,11.94 11.55,13.06 11.49,14.29
+            C12.25,13.94 13.03,13.99 13.77,14.28
+            C14.49,13.6 15.27,13.35 16.04,13.55
+            C16.79,13.75 17.16,14.38 17.14,15.07
+            C17.11,15.68 16.68,16.04 16.08,16.15
+            C14.63,16.42 13.45,17.47 11.89,17.61
+            C10.57,17.72 8.56,17.34 8.1,16.58
+            C7.96,16.37 7.93,16.04 8,15.55 Z" />
+</vector>

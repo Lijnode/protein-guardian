@@ -8,6 +8,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -15,9 +16,27 @@ import java.util.zip.ZipOutputStream;
 final class ExportFiles {
     static final String MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     static final String FILE_PREFIX = "protein-guardian_";
-    private static final String[] HEADER = {"日期", "有效总时长（秒）", "最长连续时长（秒）", "暂停次数", "控制感受"};
-    private static final String SPREADSHEET = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    static final String[] HEADER = {"日期", "有效总时长（秒）", "最长连续时长（秒）", "暂停次数", "控制感受"};
+    static final String SPREADSHEET = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    static final String SHEET = "xl/worksheets/sheet1.xml";
+    record Part(String name, String xml) {}
+    static final List<Part> PACKAGE_PARTS = Arrays.asList(
+            new Part("[Content_Types].xml", """
+                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                    <Default Extension="xml" ContentType="application/xml"/>
+                    <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                    <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                    </Types>"""),
+            new Part("_rels/.rels", relationships("officeDocument", "xl/workbook.xml")),
+            new Part("xl/_rels/workbook.xml.rels", relationships("worksheet", "worksheets/sheet1.xml")),
+            new Part("xl/workbook.xml", "<workbook xmlns=\"" + SPREADSHEET + "\" xmlns:r=\"" + REL
+                    + "\"><sheets><sheet name=\"训练记录\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>")
+    );
+
+    static List<String> recordKey(LogRecord record) { return Arrays.asList(columns(record)); }
 
     record Request(String start, String end, String name) {
         Request(String start, String end) {
@@ -54,18 +73,8 @@ final class ExportFiles {
 
     static void write(OutputStream stream, Request request, List<LogRecord> records) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(stream)) {
-            entry(zip, "[Content_Types].xml", """
-                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-                    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-                    <Default Extension="xml" ContentType="application/xml"/>
-                    <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-                    <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-                    </Types>""");
-            entry(zip, "_rels/.rels", relationships("officeDocument", "xl/workbook.xml"));
-            entry(zip, "xl/_rels/workbook.xml.rels", relationships("worksheet", "worksheets/sheet1.xml"));
-            entry(zip, "xl/workbook.xml", "<workbook xmlns=\"" + SPREADSHEET + "\" xmlns:r=\"" + REL
-                    + "\"><sheets><sheet name=\"训练记录\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
-            zip.putNextEntry(new ZipEntry("xl/worksheets/sheet1.xml"));
+            for (Part part : PACKAGE_PARTS) entry(zip, part.name(), part.xml());
+            zip.putNextEntry(new ZipEntry(SHEET));
             Writer out = new OutputStreamWriter(zip, StandardCharsets.UTF_8);
             out.write("<worksheet xmlns=\"" + SPREADSHEET + "\"><sheetData>");
             sheetRow(out, HEADER, false);

@@ -1,6 +1,7 @@
 package com.lorrey.proteinguardian;
 
 import android.app.Application;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -10,8 +11,10 @@ import androidx.lifecycle.MutableLiveData;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 
 public final class GuardianModel extends AndroidViewModel {
+    private static GuardianModel instance;
     private static final ExecutorService DISK = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     final MutableLiveData<Boolean> ready = new MutableLiveData<>(false);
@@ -19,6 +22,11 @@ public final class GuardianModel extends AndroidViewModel {
     List<LogRecord> records;
     SessionTimer timer;
     private EncryptedStore store;
+
+    static synchronized GuardianModel shared(Application application) {
+        if (instance == null) instance = new GuardianModel(application);
+        return instance;
+    }
 
     public GuardianModel(@NonNull Application application) {
         super(application);
@@ -49,6 +57,23 @@ public final class GuardianModel extends AndroidViewModel {
         });
     }
 
+    void changed() { ready.setValue(true); }
+
+    void importRecords(List<LogRecord> incoming, IntConsumer success, Runnable failure) {
+        DISK.execute(() -> {
+            try {
+                int added = store.importRecords(incoming);
+                List<LogRecord> data = store.records();
+                main.post(() -> {
+                    records = data;
+                    success.accept(added);
+                });
+            } catch (Exception error) {
+                main.post(failure);
+            }
+        });
+    }
+
     void write(LogRecord record, boolean delete, boolean finishTimer,
                Runnable success, Runnable failure) {
         DISK.execute(() -> {
@@ -65,7 +90,10 @@ public final class GuardianModel extends AndroidViewModel {
                 }
                 main.post(() -> {
                     records = data;
-                    if (finishTimer) timer = new SessionTimer();
+                    if (finishTimer) {
+                        timer = new SessionTimer();
+                        getApplication().stopService(new Intent(getApplication(), TimerNotice.class));
+                    }
                     success.run();
                 });
             } catch (Exception writeFailure) {
