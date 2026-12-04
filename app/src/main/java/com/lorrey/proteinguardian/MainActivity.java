@@ -15,6 +15,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -31,6 +35,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
@@ -42,7 +48,6 @@ import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.lorrey.proteinguardian.GuardianButtons.Style;
 import com.lorrey.proteinguardian.GuardianFields.NumberField;
 import com.lorrey.proteinguardian.databinding.ActivityMainBinding;
@@ -94,6 +99,7 @@ public final class MainActivity extends AppCompatActivity {
     private GuardianButtons buttons;
     private GuardianFields formFields;
     private Page page = Page.HOME, origin = Page.HOME;
+    private Page historyOrigin = Page.CALENDAR;
     private int trendDays = 30;
     private boolean longestTrend;
     private LocalDate trendDate;
@@ -162,6 +168,7 @@ public final class MainActivity extends AppCompatActivity {
             month = YearMonth.from(selected);
             historyMonth = YearMonth.parse(state.getString("history_month", historyMonth.toString()));
             filterHistory = state.getBoolean("filter_history");
+            historyOrigin = Page.valueOf(state.getString("history_origin", Page.CALENDAR.name()));
             for (Page entry : Page.values()) scrollPositions.put(entry, state.getInt("scroll_" + entry.name()));
         }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -169,7 +176,7 @@ public final class MainActivity extends AppCompatActivity {
         exportWorker.execute(() -> ExportProvider.purgeExpired(getApplicationContext()));
         ui = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(ui.getRoot());
-        addTab("首页", Page.HOME, R.drawable.ic_record);
+        addTab("首页", Page.HOME, R.drawable.ic_home);
         addTab("日历", Page.CALENDAR, R.drawable.ic_calendar);
         addTab("我的", Page.SETTINGS, R.drawable.ic_user);
         theme.applySystemBars(this, ui.getRoot(), palette);
@@ -213,6 +220,7 @@ public final class MainActivity extends AppCompatActivity {
         state.putString("selected_date", selected.toString());
         state.putString("history_month", historyMonth.toString());
         state.putBoolean("filter_history", filterHistory);
+        state.putString("history_origin", historyOrigin.name());
         if (body != null && renderedPage != null) {
             scrollPositions.put(renderedPage, body.scroll.getScrollY());
         }
@@ -291,6 +299,9 @@ public final class MainActivity extends AppCompatActivity {
         body.toolbar.setVisibility(View.GONE);
         body.actions.setVisibility(View.GONE);
         applyPageGutter();
+        body.scroll.setBackground(page == Page.HOME && theme != GuardianTheme.DARK
+                ? gradient(0, palette.background(), ColorUtils.blendARGB(palette.background(), palette.soft(), .30f))
+                : null);
         if (model.timer == null) {
             heading(model.error.getValue() == null ? "正在读取记录…" : model.error.getValue());
             return;
@@ -342,9 +353,9 @@ public final class MainActivity extends AppCompatActivity {
         tab.setFocusable(true);
         tab.setOnClickListener(v -> go(target));
         FrameLayout pill = new FrameLayout(this);
-        tab.addView(pill, new LinearLayout.LayoutParams(dp(64), dp(32)));
+        tab.addView(pill, new LinearLayout.LayoutParams(dp(82), dp(34)));
         ImageView itemIcon = icon(drawable, palette.muted());
-        pill.addView(itemIcon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        pill.addView(itemIcon, new FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER));
         TextView text = label(label, 12, palette.muted(), false);
         text.setGravity(Gravity.CENTER);
         text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -357,7 +368,13 @@ public final class MainActivity extends AppCompatActivity {
     private void updateTabs() {
         boolean show = visible && model.timer != null && tabs.containsKey(page);
         ui.navigation.setVisibility(show ? View.VISIBLE : View.GONE);
-        ui.navigationDivider.setVisibility(show ? View.VISIBLE : View.GONE);
+        ui.navigationDivider.setVisibility(View.GONE);
+        if (show) {
+            GradientDrawable bar = shape(ColorUtils.blendARGB(palette.surface(), palette.background(), .22f), 0, palette.outline());
+            float radius = dp(24);
+            bar.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
+            ui.navigation.setBackground(bar);
+        }
         applyInsets();
         if (!show) return;
         tabs.forEach((destination, tab) -> {
@@ -365,6 +382,7 @@ public final class MainActivity extends AppCompatActivity {
             int color = selected ? palette.onSoft() : palette.muted();
             tab.root().setSelected(selected);
             tab.pill().setBackground(shape(selected ? palette.soft() : Color.TRANSPARENT, 16, Color.TRANSPARENT));
+            if (destination == Page.HOME) tab.icon().setImageResource(selected ? R.drawable.ic_home_fill : R.drawable.ic_home);
             tab.icon().setImageTintList(ColorStateList.valueOf(color));
             tab.label().setTextColor(color);
             tab.label().setTypeface(selected ? GuardianTypography.EMPHASIS : Typeface.DEFAULT);
@@ -393,24 +411,267 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void home() {
-        addBrand(row(body.content), 38, getString(R.string.app_name), LocalDate.now().format(RECORD_DATE));
-        space(body.content, 14);
-        heading("记录概览");
-        space(body.content, 8);
-        LinearLayout tip = card(body.content);
-        tip.setBackground(shape(palette.soft(), 18, Color.TRANSPARENT));
-        text(tip, "今日健康小贴士", 14, palette.onSoft(), true);
-        text(tip, dailyTip(), 15, palette.ink(), false);
+        LinearLayout brand = row(body.content);
+        ImageView sign = new ImageView(this);
+        sign.setImageResource(R.drawable.ic_guardian_v2_mark);
+        sign.setPadding(dp(2), dp(2), dp(2), dp(2));
+        brand.addView(sign, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout name = new LinearLayout(this);
+        name.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams nameSpace = new LinearLayout.LayoutParams(0, -2, 1);
+        nameSpace.setMarginStart(dp(12));
+        brand.addView(name, nameSpace);
+        text(name, getString(R.string.app_name), 19, palette.ink(), true);
+        text(name, "科学训练 · 避免过度 · 循序提升", 12, palette.muted(), false);
+        FrameLayout bell = new FrameLayout(this);
+        bell.setContentDescription("通知设置");
+        bell.setFocusable(true);
+        bell.setBackground(buttons.ripple(Color.TRANSPARENT, 14, Color.TRANSPARENT));
+        bell.setOnClickListener(view -> openNotificationSettings());
+        bell.addView(icon(R.drawable.ic_bell, palette.ink()),
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            View dot = new View(this);
+            dot.setBackground(shape(palette.error(), 6, palette.surface()));
+            FrameLayout.LayoutParams marker = new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP | Gravity.END);
+            marker.topMargin = dp(7);
+            marker.setMarginEnd(dp(7));
+            bell.addView(dot, marker);
+        }
+        brand.addView(bell, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        LinearLayout stats = card(body.content);
-        text(stats, "记录趋势", 19, palette.ink(), true);
+        space(body.content, 11);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setMinimumHeight(dp(116));
+        hero.setPadding(dp(4), dp(8), dp(10), dp(16));
+        hero.setBackground(new HomeArt(palette));
+        body.content.addView(hero, new LinearLayout.LayoutParams(-1, -2));
+        int hour = java.time.LocalTime.now().getHour();
+        String greeting = hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 19 ? "下午好" : "晚上好";
+        text(hero, greeting, 25, palette.ink(), true);
+        space(hero, 4);
+        text(hero, "坚持一点，今天也在向更好的自己靠近。", 14, palette.muted(), false);
+
+        LinearLayout week = homeCard(22, 20);
+        LinearLayout title = row(week);
+        title.addView(icon(R.drawable.ic_calendar, palette.primary()), new LinearLayout.LayoutParams(dp(21), dp(21)));
+        TextView weekTitle = label("本周训练", 18, palette.ink(), true);
+        weekTitle.setPadding(dp(8), 0, 0, 0);
+        weighted(title, weekTitle);
+        MaterialButton recordsLink = buttons.create("查看记录 ›", Style.TEXT, () -> openHistory(Page.HOME));
+        GuardianTypography.apply(recordsLink, 13, false);
+        recordsLink.setPadding(dp(4), 0, 0, 0);
+        title.addView(recordsLink, new LinearLayout.LayoutParams(-2, dp(42)));
+
+        LocalDate today = LocalDate.now();
+        LocalDate monday = today.minusDays(today.getDayOfWeek().getValue() - 1L);
+        long[] daily = new long[7];
+        long total = 0, longest = 0;
+        int count = 0;
+        for (LogRecord record : model.records) {
+            LocalDate date = LocalDate.parse(record.date());
+            if (date.isBefore(monday) || date.isAfter(today)) continue;
+            int day = (int)(date.toEpochDay() - monday.toEpochDay());
+            daily[day] += Math.min(record.total(), Long.MAX_VALUE - daily[day]);
+            total += Math.min(record.total(), Long.MAX_VALUE - total);
+            longest = Math.max(longest, record.longest());
+            count++;
+        }
+        LinearLayout metrics = row(week);
+        metrics.setGravity(Gravity.CENTER_VERTICAL);
+        weekMetric(metrics, count + " 次", "训练次数");
+        weekDivider(metrics);
+        weekMetric(metrics, total < 60_000 ? total / 1000 + " 秒" : total / 60_000 + " 分钟", "有效时长");
+        weekDivider(metrics);
+        weekMetric(metrics, longest < 60_000 ? longest / 1000 + " 秒"
+                : longest / 60_000 + " 分 " + longest / 1000 % 60 + " 秒", "最长持续");
+
+        if (count == 0) {
+            TextView noData = label("本周还没有记录 · 查看趋势", 13, palette.muted(), false);
+            noData.setGravity(Gravity.CENTER);
+            noData.setFocusable(true);
+            noData.setOnClickListener(view -> showTrend());
+            week.addView(noData, new LinearLayout.LayoutParams(-1, dp(68)));
+        } else {
+            HomeArt.WeekLine line = new HomeArt.WeekLine(this, daily, today.getDayOfWeek().getValue(), palette);
+            line.setContentDescription("查看记录趋势");
+            line.setFocusable(true);
+            line.setOnClickListener(view -> showTrend());
+            week.addView(line, new LinearLayout.LayoutParams(-1, dp(68)));
+        }
+        String buttonLabel = switch (model.timer.state) {
+            case IDLE -> "开始训练";
+            case RUNNING -> "返回计时";
+            case PAUSED -> "继续训练";
+            case REVIEW -> "继续填写记录";
+        };
+        MaterialButton start = buttons.full(week, buttonLabel, Style.PRIMARY, () -> {
+            origin = Page.HOME;
+            go(Page.TIMER);
+        });
+        GuardianTypography.apply(start, 18, true);
+        start.setMinHeight(dp(58));
+        start.setIconResource(model.timer.state == SessionTimer.State.REVIEW ? R.drawable.ic_record : R.drawable.ic_play);
+        start.setIconSize(dp(22));
+        start.setBackgroundTintList(null);
+        int startColor = theme == GuardianTheme.LAVENDER ? 0xff986bf5 : ColorUtils.blendARGB(palette.primary(), palette.soft(), .23f);
+        int endColor = theme == GuardianTheme.LAVENDER ? 0xff5739ce : palette.primary();
+        start.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff),
+                gradient(28, startColor, endColor), null));
+        start.setElevation(dp(3));
+
+        LinearLayout shortcuts = row(body.content);
+        homeShortcut(shortcuts, R.drawable.ic_edit, "手动记录", () -> {
+            origin = Page.HOME;
+            openForm(null, false);
+        });
+        homeShortcut(shortcuts, R.drawable.ic_history, "历史记录", () -> openHistory(Page.HOME));
+        homeShortcut(shortcuts, R.drawable.ic_download, "导出记录", this::exportOptions);
+        homeShortcut(shortcuts, R.drawable.ic_settings, "训练设置", this::showTrainingSettings);
+        space(body.content, 14);
+
+        LinearLayout tip = homeCard(18, 16);
+        LinearLayout tipRow = row(tip);
+        tipRow.setGravity(Gravity.TOP);
+        FrameLayout symbol = new FrameLayout(this);
+        symbol.setBackground(shape(palette.soft(), 10, Color.TRANSPARENT));
+        symbol.addView(icon(R.drawable.ic_tip, palette.primary()),
+                new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        tipRow.addView(symbol, new LinearLayout.LayoutParams(dp(35), dp(35)));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams copySpace = new LinearLayout.LayoutParams(0, -2, 1);
+        copySpace.setMarginStart(dp(10));
+        tipRow.addView(copy, copySpace);
+        text(copy, "今日小贴士", 16, palette.ink(), true);
+        space(copy, 3);
+        String advice = dailyTip();
+        text(copy, advice, 14, palette.muted(), false);
+        ImageView chevron = icon(R.drawable.ic_chevron_left, palette.ink());
+        chevron.setRotation(180);
+        LinearLayout.LayoutParams arrowSpace = new LinearLayout.LayoutParams(dp(16), dp(16));
+        arrowSpace.gravity = Gravity.CENTER_VERTICAL;
+        tipRow.addView(chevron, arrowSpace);
+        tip.setFocusable(true);
+        tip.setOnClickListener(view -> {
+            GuardianSheet detail = new GuardianSheet(this, "今日小贴士");
+            text(detail.content, advice, 16, palette.ink(), false);
+            showSheet(detail);
+        });
+    }
+
+    private LinearLayout homeCard(int radius, int padding) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(padding), dp(padding), dp(padding), dp(padding));
+        card.setBackground(shape(ColorUtils.blendARGB(palette.surface(), palette.background(), .34f),
+                radius, palette.surface()));
+        card.setElevation(dp(2));
+        LinearLayout.LayoutParams dimensions = new LinearLayout.LayoutParams(-1, -2);
+        dimensions.bottomMargin = dp(14);
+        body.content.addView(card, dimensions);
+        return card;
+    }
+
+    private GradientDrawable gradient(int radius, int start, int end) {
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    private void weekMetric(LinearLayout parent, String value, String title) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        column.setMinimumHeight(dp(75));
+        weighted(parent, column);
+        TextView number = text(column, value, 22, palette.ink(), true);
+        SpannableString formatted = new SpannableString(value);
+        for (int i = 0; i < value.length(); i++) {
+            if (!Character.isDigit(value.charAt(i))) formatted.setSpan(new RelativeSizeSpan(.62f),
+                    i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        number.setText(formatted);
+        number.setGravity(Gravity.CENTER);
+        text(column, title, 12, palette.muted(), false).setGravity(Gravity.CENTER);
+    }
+
+    private void weekDivider(LinearLayout parent) {
+        View bar = new View(this);
+        bar.setBackgroundColor(palette.outline());
+        parent.addView(bar, new LinearLayout.LayoutParams(dp(1), dp(30)));
+    }
+
+    private void homeShortcut(LinearLayout parent, int image, String title, Runnable open) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setMinimumHeight(dp(88));
+        tile.setPadding(dp(2), dp(7), dp(2), dp(7));
+        tile.setBackground(buttons.ripple(palette.surface(), 16, palette.outline()));
+        tile.setContentDescription(title);
+        tile.setFocusable(true);
+        tile.setOnClickListener(view -> open.run());
+        tile.addView(icon(image, palette.primary()), new LinearLayout.LayoutParams(dp(23), dp(23)));
+        space(tile, 5);
+        TextView caption = text(tile, title, 12, palette.ink(), true);
+        caption.setGravity(Gravity.CENTER);
+        caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams dimensions = new LinearLayout.LayoutParams(0, -2, 1);
+        if (parent.getChildCount() > 0) dimensions.setMarginStart(dp(8));
+        parent.addView(tile, dimensions);
+    }
+
+    private void openHistory(Page from) {
+        historyOrigin = from;
+        filterHistory = false;
+        go(Page.HISTORY);
+    }
+
+    private void openNotificationSettings() {
+        Intent settings = android.os.Build.VERSION.SDK_INT >= 26
+                ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+        startActivity(settings);
+    }
+
+    private void showTrainingSettings() {
+        if (sheetShowing()) return;
+        GuardianSheet options = new GuardianSheet(this, "训练设置");
+        buttons.full(options.content, "计时小指南", Style.TONAL, () -> {
+            options.dismiss();
+            showGuide();
+        }).setIconResource(R.drawable.ic_tip);
+        buttons.full(options.content, "通知设置", Style.TONAL, () -> {
+            options.dismiss();
+            openNotificationSettings();
+        }).setIconResource(R.drawable.ic_bell);
+        buttons.full(options.content, "主题外观", Style.TONAL, () -> {
+            options.dismiss();
+            go(Page.THEMES);
+        }).setIconResource(R.drawable.ic_palette);
+        showSheet(options);
+    }
+
+    private void showTrend() {
+        if (sheetShowing()) return;
+        GuardianSheet trend = new GuardianSheet(this, "记录趋势");
+        showTrendData(trend.content);
+        showSheet(trend);
+    }
+
+    private void showTrendData(LinearLayout stats) {
+        stats.removeAllViews();
         buttons.segmented(stats, "近 7 天", "近 30 天", trendDays == 30, longRange -> {
             trendDays = longRange ? 30 : 7;
-            render();
+            showTrendData(stats);
         });
+        space(stats, 12);
         buttons.segmented(stats, "有效时长", "最长连续", longestTrend, longest -> {
             longestTrend = longest;
-            render();
+            showTrendData(stats);
         });
         LocalDate today = LocalDate.now();
         LocalDate from = today.minusDays(trendDays - 1L);
@@ -457,24 +718,6 @@ public final class MainActivity extends AppCompatActivity {
                     .setIconResource(R.drawable.ic_chevron_left);
             chart.select(active < 0 ? latest : active);
         }
-
-        FloatingActionButton start = new FloatingActionButton(this);
-        start.setImageResource(model.timer.state == SessionTimer.State.REVIEW ? R.drawable.ic_record : R.drawable.ic_play);
-        start.setImageTintList(ColorStateList.valueOf(palette.onPrimary()));
-        start.setBackgroundTintList(ColorStateList.valueOf(palette.primary()));
-        start.setContentDescription(switch (model.timer.state) {
-            case IDLE -> "开始计时";
-            case RUNNING -> "返回计时";
-            case PAUSED -> "继续计时";
-            case REVIEW -> "继续填写记录";
-        });
-        start.setOnClickListener(view -> {
-            origin = Page.HOME;
-            go(Page.TIMER);
-        });
-        LinearLayout.LayoutParams fab = new LinearLayout.LayoutParams(dp(56), dp(56));
-        fab.gravity = Gravity.END;
-        actions().addView(start, fab);
     }
 
     private String dailyTip() {
@@ -517,12 +760,34 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private boolean openFromNotice() {
-        if (!visible || model == null || model.timer == null || writing
-                || !TimerNotice.OPEN_TIMER.equals(getIntent().getAction())) return false;
+        if (!visible || model == null || model.timer == null || writing) return false;
+        String action = getIntent().getAction();
+        boolean timer = TimerNotice.OPEN_TIMER.equals(action);
+        boolean saved = GuardianNotices.OPEN_RECORD.equals(action);
+        if (!timer && !saved && !GuardianNotices.OPEN_EXPORT.equals(action)) return false;
         getIntent().setAction(null);
-        origin = Page.HOME;
-        if (page == Page.FORM) render();
-        else go(Page.TIMER);
+        if (page == Page.FORM) {
+            if (renderedPage == Page.FORM) captureForm();
+            render();
+        } else if (timer) {
+            origin = Page.HOME;
+            go(Page.TIMER);
+        } else if (saved) {
+            String id = getIntent().getStringExtra(GuardianNotices.RECORD_ID);
+            for (LogRecord record : model.records) {
+                if (!record.id().equals(id)) continue;
+                detail = record;
+                origin = Page.CALENDAR;
+                selected = LocalDate.parse(record.date());
+                month = YearMonth.from(selected);
+                go(Page.DETAIL);
+                return true;
+            }
+            openHistory(Page.HOME);
+        } else {
+            go(Page.SETTINGS);
+            exportOptions();
+        }
         return true;
     }
 
@@ -535,7 +800,7 @@ public final class MainActivity extends AppCompatActivity {
     private void calendar() {
         LinearLayout title = row(body.content);
         weighted(title, label("日历", 24, palette.ink(), true));
-        title.addView(buttons.create("全部记录", Style.TEXT, () -> go(Page.HISTORY)));
+        title.addView(buttons.create("全部记录", Style.TEXT, () -> openHistory(Page.CALENDAR)));
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
@@ -994,6 +1259,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private static final class Form {
         LocalDate date;
+        Instant manualCreated;
         String total, longest, pauses, feeling, saveId;
         LogRecord previous;
         Metrics timerMetrics;
@@ -1015,6 +1281,7 @@ public final class MainActivity extends AppCompatActivity {
     private void openForm(LogRecord previous, boolean timer) {
         form = new Form();
         form.previous = previous;
+        if (previous == null && !timer) form.manualCreated = Instant.now();
         if (timer) form.timerMetrics = originalTimerMetrics();
         form.saveId = previous == null ? (timer ? model.timer.id : UUID.randomUUID().toString()) : previous.id();
         form.date = previous != null ? LocalDate.parse(previous.date())
@@ -1031,10 +1298,15 @@ public final class MainActivity extends AppCompatActivity {
     private void formPage() {
         heading(form.previous != null ? "编辑记录" : form.timed() ? "确认记录" : "手动记录");
         totalInput = longestInput = pausesInput = null;
-        dateRow(body.content, form.date.toString(), "日期 " + form.date, palette.surface(), false, 56,
+        String dateLabel = form.date.toString();
+        if (form.manualCreated != null) {
+            dateLabel += " " + RECORD_TIME.format(form.manualCreated.atZone(ZoneId.systemDefault()));
+        }
+        dateRow(body.content, dateLabel, "日期 " + dateLabel, palette.surface(), false, 56,
                 () -> pick(form.date, date -> {
                     captureForm();
                     form.date = date;
+                    if (form.manualCreated != null) form.manualCreated = Instant.now();
                     render();
                 }));
         space(body.content, form.timed() ? 16 : 10);
@@ -1156,9 +1428,11 @@ public final class MainActivity extends AppCompatActivity {
         boolean edited = previous != null
                 ? previous.edited() || metricsEdited && previous.source().equals("TIMER")
                 : timed && metricsEdited;
+        long created = previous != null ? previous.created()
+                : form.manualCreated != null ? form.manualCreated.toEpochMilli() : now;
         LogRecord record = new LogRecord(form.saveId, form.date.toString(), values.total(), values.longest(),
                 values.pauses(), form.feeling, previous == null ? (timed ? "TIMER" : "MANUAL") : previous.source(),
-                previous == null ? now : previous.created(), now,
+                created, now,
                 edited);
         writing = true;
         render();
@@ -1173,6 +1447,7 @@ public final class MainActivity extends AppCompatActivity {
                 go(origin);
             }
             toast("已保存");
+            if (timed) GuardianNotices.trainingSaved(this, record);
         }, this::writeFailed);
     }
 
@@ -1333,8 +1608,7 @@ public final class MainActivity extends AppCompatActivity {
                     text(finished.content, "已添加 " + count + " 条记录。", 15, palette.ink(), false);
                     buttons.full(finished.actions, "查看全部记录", Style.PRIMARY, () -> {
                         finished.dismiss();
-                        filterHistory = false;
-                        go(Page.HISTORY);
+                        openHistory(Page.SETTINGS);
                     });
                     render();
                     showSheet(finished);
@@ -1534,7 +1808,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void showExportOptions(ExportDraft draft) {
-        if (!visible || page != Page.SETTINGS) return;
+        if (!visible || (page != Page.SETTINGS && page != Page.HOME)) return;
         GuardianSheet options = new GuardianSheet(this, "导出记录");
         options.frame(437, 32);
         LinearLayout format = row(options.content);
@@ -1610,8 +1884,10 @@ public final class MainActivity extends AppCompatActivity {
                         ExportFiles.write(stream, request, rows);
                     }
                 }
+                String savedName = output == null ? null : workbookName(output);
                 runOnUiThread(() -> {
                     exporting = false;
+                    if (output != null) GuardianNotices.exportSaved(this, output, savedName);
                     if (isFinishing() || isDestroyed()) return;
                     if (output != null) toast("已导出");
                     else if (visible) {
@@ -1624,6 +1900,7 @@ public final class MainActivity extends AppCompatActivity {
             } catch (Exception failure) {
                 runOnUiThread(() -> {
                     exporting = false;
+                    GuardianNotices.exportFailed(this);
                     if (!isFinishing() && !isDestroyed()) toast("导出失败，请重试。");
                 });
             }
@@ -1657,7 +1934,7 @@ public final class MainActivity extends AppCompatActivity {
             }
             case DETAIL -> go(origin);
             case THEMES -> go(Page.SETTINGS);
-            case HISTORY -> go(Page.CALENDAR);
+            case HISTORY -> go(historyOrigin);
             case CALENDAR, SETTINGS -> go(Page.HOME);
             case HOME -> finish();
         }
@@ -1858,4 +2135,3 @@ public final class MainActivity extends AppCompatActivity {
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
 }
-

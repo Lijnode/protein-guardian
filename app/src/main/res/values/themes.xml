@@ -39,23 +39,23 @@
     </style>
 
     <style name="Theme.Guardian.Lavender" parent="Theme.Guardian">
-        <item name="guardianPage">#F5F2F8</item>
+        <item name="guardianPage">#F5F3FF</item>
         <item name="colorSurface">#FFFFFF</item>
-        <item name="colorSurfaceVariant">#FAF8FC</item>
-        <item name="colorOnSurface">#30283C</item>
-        <item name="colorOnSurfaceVariant">#62576F</item>
-        <item name="colorPrimary">#72559B</item>
+        <item name="colorSurfaceVariant">#F9F7FF</item>
+        <item name="colorOnSurface">#1F1F3E</item>
+        <item name="colorOnSurfaceVariant">#62617E</item>
+        <item name="colorPrimary">#6340D5</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="guardianPrimaryPressed">#604683</item>
-        <item name="colorPrimaryContainer">#EEE6F7</item>
-        <item name="colorOnPrimaryContainer">#513A75</item>
-        <item name="colorOutline">#E2DCEB</item>
-        <item name="guardianDisabledSurface">#EAE6EE</item>
-        <item name="guardianDisabledText">#81788B</item>
+        <item name="guardianPrimaryPressed">#4C2EAE</item>
+        <item name="colorPrimaryContainer">#E9E1FF</item>
+        <item name="colorOnPrimaryContainer">#4828A8</item>
+        <item name="colorOutline">#E4DDF7</item>
+        <item name="guardianDisabledSurface">#E9E4F5</item>
+        <item name="guardianDisabledText">#7A7194</item>
         <item name="colorError">#A8323A</item>
         <item name="colorErrorContainer">#FCEBEC</item>
-        <item name="guardianScrim">#52101A17</item>
-        <item name="guardianRipple">#1F72559B</item>
+        <item name="guardianScrim">#501C1438</item>
+        <item name="guardianRipple">#1F6340D5</item>
     </style>
 
     <style name="Theme.Guardian.Dark" parent="Theme.Material3.Dark.NoActionBar">

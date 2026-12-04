@@ -1,13 +1,2 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <size android:width="48dp" android:height="48dp" />
-            <corners android:radius="12dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#15735C"
-                android:endColor="#003D30" />
-        </shape>
-    </item>
-    <item android:drawable="@drawable/ic_guardian_v2_mark" />
-</layer-list>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/guardian_v2_logo_art" android:gravity="fill" android:filter="true" />

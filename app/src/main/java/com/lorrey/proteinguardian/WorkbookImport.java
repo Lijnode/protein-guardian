@@ -43,12 +43,16 @@ final class WorkbookImport {
                     }
                 }
                 try (ZipFile zip = new ZipFile(file)) {
-                    if (zip.size() != ExportFiles.PACKAGE_PARTS.size() + 1) throw invalid();
-                    for (ExportFiles.Part part : ExportFiles.PACKAGE_PARTS) {
+                    boolean shared = zip.getEntry(ExportFiles.SHARED_STRINGS) != null;
+                    List<ExportFiles.Part> packageParts = shared ? ExportFiles.PACKAGE_PARTS
+                            : ExportFiles.LEGACY_PACKAGE_PARTS;
+                    if (zip.size() != packageParts.size() + (shared ? 2 : 1)) throw invalid();
+                    for (ExportFiles.Part part : packageParts) {
                         byte[] contents = part(zip, part.name(), 8192);
                         if (!java.util.Arrays.equals(contents, part.xml().getBytes(StandardCharsets.UTF_8))) throw invalid();
                     }
-                    return sheet(name, part(zip, ExportFiles.SHEET, MAX_BYTES));
+                    List<String> strings = shared ? sharedStrings(part(zip, ExportFiles.SHARED_STRINGS, MAX_BYTES)) : null;
+                    return sheet(name, part(zip, ExportFiles.SHEET, MAX_BYTES), strings);
                 }
             } finally {
                 file.delete();
@@ -74,10 +78,32 @@ final class WorkbookImport {
         }
     }
 
-    private static Preview sheet(String name, byte[] bytes) throws Exception {
+    private static XmlPullParser parser(byte[] bytes) throws Exception {
         XmlPullParser parser = Xml.newPullParser();
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
         parser.setInput(new ByteArrayInputStream(bytes), "UTF-8");
+        return parser;
+    }
+
+    private static List<String> sharedStrings(byte[] bytes) throws Exception {
+        XmlPullParser parser = parser(bytes);
+        tag(parser, "sst", 0);
+        List<String> strings = new ArrayList<>();
+        while (parser.nextTag() == XmlPullParser.START_TAG) {
+            parser.require(XmlPullParser.START_TAG, ExportFiles.SPREADSHEET, "si");
+            if (parser.getAttributeCount() != 0) throw invalid();
+            tag(parser, "t", 0);
+            strings.add(parser.nextText());
+            end(parser, "si");
+        }
+        parser.require(XmlPullParser.END_TAG, ExportFiles.SPREADSHEET, "sst");
+        if (parser.next() != XmlPullParser.END_DOCUMENT) throw invalid();
+        return strings;
+    }
+
+    private static Preview sheet(String name, byte[] bytes, List<String> strings) throws Exception {
+        XmlPullParser parser = parser(bytes);
+        boolean shared = strings != null;
         tag(parser, "worksheet", 0);
         tag(parser, "sheetData", 0);
         List<LogRecord> rows = new ArrayList<>();
@@ -85,14 +111,20 @@ final class WorkbookImport {
         int line = 0;
         while (parser.nextTag() == XmlPullParser.START_TAG) {
             parser.require(XmlPullParser.START_TAG, ExportFiles.SPREADSHEET, "row");
-            if (parser.getAttributeCount() != 0) throw invalid();
+            if (parser.getAttributeCount() != (shared ? 1 : 0)) throw invalid();
+            int row = line + 1;
+            if (shared && !Integer.toString(row).equals(parser.getAttributeValue("", "r"))) throw invalid();
             String[] cells = new String[ExportFiles.HEADER.length];
             for (int col = 0; col < cells.length; col++) {
                 boolean numeric = line > 0 && col >= 1 && col <= 3;
-                tag(parser, "c", numeric ? 0 : 1);
-                if (numeric) {
+                int attributes = (numeric ? 0 : 1) + (shared ? 1 : 0);
+                tag(parser, "c", attributes);
+                if (shared && !ExportFiles.cellReference(row, col).equals(parser.getAttributeValue("", "r"))) throw invalid();
+                if (numeric || shared) {
+                    if (!numeric && !"s".equals(parser.getAttributeValue("", "t"))) throw invalid();
                     tag(parser, "v", 0);
-                    cells[col] = parser.nextText();
+                    String value = parser.nextText();
+                    cells[col] = numeric ? value : sharedValue(strings, value);
                 } else {
                     if (!"inlineStr".equals(parser.getAttributeValue("", "t"))) throw invalid();
                     tag(parser, "is", 0);
@@ -118,6 +150,14 @@ final class WorkbookImport {
         end(parser, "worksheet");
         if (parser.next() != XmlPullParser.END_DOCUMENT) throw invalid();
         return new Preview(name, rows, invalid);
+    }
+
+    private static String sharedValue(List<String> strings, String value) throws FormatError {
+        try {
+            return strings.get(Integer.parseInt(value));
+        } catch (NumberFormatException | IndexOutOfBoundsException malformed) {
+            throw invalid();
+        }
     }
 
     private static void tag(XmlPullParser parser, String name, int attributes) throws Exception {

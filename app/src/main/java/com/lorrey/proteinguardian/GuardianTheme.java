@@ -31,8 +31,8 @@ enum GuardianTheme {
     }
 
     static GuardianTheme applySaved(Activity activity) {
-        String saved = preferences(activity).getString("theme", GREEN.name());
-        GuardianTheme current = GREEN;
+        String saved = preferences(activity).getString("theme", LAVENDER.name());
+        GuardianTheme current = LAVENDER;
         for (GuardianTheme candidate : values()) {
             if (candidate.name().equals(saved)) {
                 current = candidate;

@@ -4,13 +4,13 @@
 
 ## 下载与安装
 
-**[下载 v1.1 APK（protein-guardian-v1.1.apk）](https://github.com/Lijnode/protein-guardian/releases/download/v1.1/protein-guardian-v1.1.apk)** · [查看全部版本](https://github.com/Lijnode/protein-guardian/releases)
+**[下载 v2.0 APK（protein-guardian-v2.0.apk）](https://github.com/Lijnode/protein-guardian/releases/download/v2.0/protein-guardian-v2.0.apk)** · [下载 v1.1](https://github.com/Lijnode/protein-guardian/releases/tag/v1.1) · [查看全部版本](https://github.com/Lijnode/protein-guardian/releases)
 
 支持 Android 6.0 及以上。下载 APK 后，在手机上打开文件，按系统提示完成安装。
 
 ## 记录一次训练
 
-1. 点击首页右下角的计时按钮，进入计时页后点击「开始」。
+1. 在首页「本周训练」卡片点击「开始训练」，进入计时页后点击「开始」。
 2. 需要休息时点「暂停」，准备好后点「继续」。切到其他应用或锁屏时，正在运行的计时会继续。展开通知栏可以暂停、继续或结束。
 3. 点击「结束训练」，选择当次的控制感受（较难、一般或较好），然后保存。
 
@@ -36,4 +36,4 @@
 
 用 `.\gradlew.bat :app:assembleDebug` 生成调试 APK。v2.0 的应用标识是 `com.lorrey.proteinguardian.v2`，可以与 v1.1 同时安装。计时、记录和文件导入均可离线使用。
 
-小米超级岛使用本机通知。取得厂商批准的场景标识后，构建时用 `-PguardianXiaomiIslandBusiness=场景标识` 启用 HyperOS 3 适配，设备仍须拥有焦点通知权限。默认构建使用普通 Android 计时通知。
+小米超级岛使用本机通知。取得厂商批准的场景标识后，构建时用 `-PguardianXiaomiIslandBusiness=场景标识` 启用 HyperOS 3 适配，设备仍须拥有焦点通知权限。默认构建使用 Android 计时通知，系统支持时会显示实时通知。

@@ -9,6 +9,7 @@ final class SessionTimer {
     String id;
     long total;
     long longest;
+    long lastSegment;
     int pauses;
     boolean interrupted;
     private long started;
@@ -31,7 +32,7 @@ final class SessionTimer {
 
     void pause(long now) {
         if (state != State.RUNNING) return;
-        settle(now);
+        lastSegment = settle(now);
         state = State.PAUSED;
         pauses++;
     }
@@ -44,9 +45,10 @@ final class SessionTimer {
         return true;
     }
 
-    private void settle(long now) {
+    private long settle(long now) {
         long duration = segment(now);
         total += duration;
         longest = Math.max(longest, duration);
+        return duration;
     }
 }

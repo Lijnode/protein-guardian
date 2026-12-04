@@ -109,6 +109,7 @@ final class EncryptedStore {
         timer.total = a.getLong(3);
         timer.longest = a.getLong(4);
         timer.pauses = a.getInt(5);
+        timer.lastSegment = a.optLong(7);
         timer.interrupted = a.getBoolean(6) || timer.state == SessionTimer.State.RUNNING;
         if (hasRecord(timer.id)) {
             saveDraft(null);
@@ -127,7 +128,8 @@ final class EncryptedStore {
         long segment = timer.segment(now);
         return new JSONArray().put(timer.state.name()).put(timer.date).put(timer.id)
                 .put(timer.total + segment).put(Math.max(timer.longest, segment))
-                .put(timer.pauses).put(timer.interrupted).toString();
+                .put(timer.pauses).put(timer.interrupted)
+                .put(timer.state == SessionTimer.State.RUNNING ? segment : timer.lastSegment).toString();
     }
 
     void saveDraft(String draft) throws Exception {
